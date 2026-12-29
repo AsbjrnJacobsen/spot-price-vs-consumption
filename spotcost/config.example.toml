@@ -1,0 +1,61 @@
+# EVERY PRICE IN THIS FILE IS INVENTED. They are not the prices of any real
+# electricity company, grid company or tax authority.
+# Copy the file to config.toml (ignored by git), type in the figures from your
+# own bill, and set example = false.
+
+example = true
+
+vat = 0.25                              # 25 %
+winter_months = [10, 11, 12, 1, 2, 3]   # the rest is summer
+other_per_kwh = 0.55                    # taxes and system tariffs, DKK/kWh excl. VAT
+
+# Grid tariff in DKK/kWh excl. VAT. hours = [from, to) in Danish local time.
+# Together the bands must cover all 24 hours exactly once.
+[[band]]
+name = "night"
+hours = [0, 6]
+winter = 0.11
+summer = 0.11
+
+[[band]]
+name = "day"
+hours = [6, 17]
+winter = 0.33
+summer = 0.22
+
+[[band]]
+name = "peak"
+hours = [17, 21]
+winter = 0.99
+summer = 0.44
+
+[[band]]
+name = "evening"
+hours = [21, 24]
+winter = 0.33
+summer = 0.22
+
+# Spot price contracts to compare. Both figures excl. VAT.
+[[contract]]
+name = "Example A: markup only"
+markup_per_kwh = 0.12
+monthly_fee = 0.0
+
+[[contract]]
+name = "Example B: small markup, small fee"
+markup_per_kwh = 0.05
+monthly_fee = 20.0
+
+[[contract]]
+name = "Example C: fee only"
+markup_per_kwh = 0.0
+monthly_fee = 45.0
+
+# A load that can be moved, e.g. an electric car. It is priced on its own and is
+# not subtracted from the consumption file. Clock hours, 0-23, Danish local time.
+# When clocks change, 02:00 means 03:00 in March and the first 02:00 in October.
+[flexible_load]
+kwh_per_day = 9.0
+max_kw = 3.6
+unmanaged_start = 17        # charging starts when the car comes home
+night_window = [22, 6]      # hours where charging may be moved to

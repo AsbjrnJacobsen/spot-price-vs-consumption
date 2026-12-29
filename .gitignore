@@ -1,0 +1,15 @@
+# Real consumption data and personal contract details stay on my machine
+data/private/
+data/cache/
+config.toml
+*.csv
+*.json
+!tests/fixtures/*.csv
+.env
+
+output/
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+build/
