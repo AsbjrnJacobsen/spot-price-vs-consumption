@@ -21,6 +21,9 @@ def load_consumption(path: str | Path) -> dict[datetime, float | None]:
             raise DataError(f"{path}, line 1: column(s) that appear more than once: {', '.join(twice)}")
         for row in reader:
             try:
+                # DictReader puts extra fields under None and fills missing ones with None.
+                if None in row or None in row.values():
+                    raise DataError(f"expected {len(reader.fieldnames)} fields, as in the header")
                 start, end = (_timestamp(row[c]) for c in COLUMNS[:2])
                 hour, value = local_hour_to_utc(start, end), (row[COLUMNS[2]] or "").strip()
                 if value and not re.fullmatch(r"\d+(,\d+)?", value):

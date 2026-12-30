@@ -30,7 +30,7 @@ flowchart LR
 
 - Everything is matched in UTC. The end time in the export tells the two October hours apart (02:00-02:00 and 02:00-03:00).
 - An hour only gets a price if all four quarter-hours have one. Hours without a price or reading are counted, not filled in. The report shows the first three of each kind.
-- Input that would need a guess (duplicate hours, decimal points, rows that are not whole clock hours) stops the program with a line number.
+- Input that would need a guess (duplicate hours, decimal points, rows that are not whole clock hours or have too many fields) stops the program with a line number.
 
 ![Chart from the demo, invented data](docs/demo.png)
 
@@ -66,7 +66,7 @@ These amounts follow from the invented prices and tariffs. They say nothing abou
 
 ### With your own data
 
-1. Put your export in `data/private/` (create the folder). It must have the columns `Fradato;Tildato;Forbrug i kWh`. That folder, `config.toml`, `output/`, all JSON files and all CSV files outside the test fixtures are ignored by git.
+1. Put your export in `data/private/` (create the folder). It must have the columns `Fradato;Tildato;Forbrug i kWh`. Everything in `data/`, `config.toml`, `output/`, all JSON files and all CSV files except the test fixture are ignored by git.
 2. Copy `spotcost/config.example.toml` to `config.toml` and replace every price. The example values are invented.
 3. Run:
 
@@ -88,7 +88,7 @@ Read their [terms and conditions](https://www.energidataservice.dk/terms-and-con
 python -m pytest
 ```
 
-Result: 75 passed (Python 3.12, Windows). The tests do not use the network. Expected values are worked out by hand in the comments and cover the quarter-hour average, both clock changes, missing and duplicate hours, contract cost over a 745-hour October, load shifting, caching, rate limit errors and broken input files.
+Result: 84 passed (Python 3.12 on Windows, 3.11 and 3.13 on Linux). A GitHub Actions workflow is set up to run the tests and the demo on both systems. It has not run on GitHub yet. The tests do not use the network. Expected values are worked out by hand in the comments and cover the quarter-hour average, both clock changes, missing and duplicate hours, contract cost over a 745-hour October, load shifting, caching, rate limit errors and broken input files.
 
 It has also been run once on a real export file with prices from the live API. That worked, but the result is private and not included.
 

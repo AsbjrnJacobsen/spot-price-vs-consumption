@@ -1,11 +1,17 @@
 # Real consumption data and personal contract details stay on my machine
-data/private/
-data/cache/
-config.toml
+/data/
+config*.toml
+!spotcost/config.example.toml
 *.csv
+*.CSV
 *.json
-!tests/fixtures/*.csv
+*.JSON
+*.part
+!tests/fixtures/export_autumn.csv
+# The chart shows real consumption. With --out it can be written anywhere.
+price_by_hour.png
 .env
+.env.*
 
 output/
 .venv/

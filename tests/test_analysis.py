@@ -5,7 +5,7 @@ import pytest
 from helpers import make_config, utc
 
 from spotcost import DataError
-from spotcost.analysis import by_band_and_season, contract_cost, match, shift_load, spot_averages
+from spotcost.analysis import _charging_hours, by_band_and_season, contract_cost, match, shift_load, spot_averages
 from spotcost.chart import save_chart
 from spotcost.config import Band, FlexibleLoad
 from spotcost.timeaxis import HOUR, hours_between, local_midnight, to_local
@@ -127,6 +127,19 @@ def test_nothing_is_charged_before_the_car_is_home():
     spot = flat_spot(date(2026, 1, 5), date(2026, 1, 7), {utc("2026-01-05T21:00"): 0.01})
     result = shift_load(spot, make_config(flexible_load=FlexibleLoad(2, 2, 23, (22, 6))), A, span(spot))
     assert (result.days, result.timer, result.cheapest) == (1, pytest.approx(2.5), pytest.approx(2.0))
+
+
+@pytest.mark.parametrize("home, window, first, last", [
+    (17, (18, 23), "05 18", "05 22"),  # an evening window is the same evening, not the next one
+    (20, (18, 23), "05 20", "05 22"),
+    (17, (0, 6), "06 00", "06 05"),
+    (17, (22, 6), "05 22", "06 05"),
+    (17, (9, 15), "06 09", "06 14"),  # over for today
+    (17, (18, 0), "05 18", "05 23"),
+])
+def test_which_day_the_window_is_on(home, window, first, last):
+    _, night = _charging_hours(date(2026, 1, 5), FlexibleLoad(1, 1, home, window))
+    assert [f"{to_local(h):%d %H}" for h in (night[0], night[-1])] == [first, last]
 
 
 def test_a_night_that_is_too_short_does_not_stop_the_others():

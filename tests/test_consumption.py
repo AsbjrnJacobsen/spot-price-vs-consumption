@@ -12,7 +12,7 @@ HEADER = "Fradato;Tildato;Forbrug i kWh\n"
 
 def write(tmp_path, *rows, header=HEADER):
     path = tmp_path / "export.csv"
-    path.write_text(header + "".join(f'="{a}";="{b}";{kwh}\n' for a, b, kwh in rows), "utf-8")
+    path.write_text(header + "".join(";".join([f'="{a}"', f'="{b}"', *rest]) + "\n" for a, b, *rest in rows), "utf-8")
     return path
 
 
@@ -72,6 +72,9 @@ def test_empty_values_in_the_first_and_last_row_are_gaps_too(tmp_path):
     (("10-06-2026 10:15", "10-06-2026 11:15", "1"), "line 2.*not one whole clock hour"),  # would never match a price
     (("10-06-2026 10:00", "10-06-2026 11:00", "1.5"), "decimal comma"),
     (("2026-06-10 10:00", "2026-06-10 11:00", "1"), "line 2"),
+    (("10-06-2026 10:00", "10-06-2026 11:00", "1", "5"), "line 2.*3 fields"),  # is it 1, 5 or 1.5 kWh?
+    (("10-06-2026 10:00", "10-06-2026 11:00", "1", ""), "line 2.*3 fields"),
+    (("10-06-2026 10:00", "10-06-2026 11:00"), "line 2.*3 fields"),  # cut off, not a missing reading
 ])
 def test_input_that_would_need_a_guess_is_rejected(tmp_path, row, message):
     with pytest.raises(DataError, match=message):
