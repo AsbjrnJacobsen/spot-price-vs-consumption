@@ -10,7 +10,7 @@ from . import DataError
 from .config import Config, Contract, FlexibleLoad
 from .timeaxis import DK, HOUR, hours_between, local_midnight, to_local
 
-TOLERANCE = 1e-9  # 0.9 kWh at 0.3 kW is 3 hours, although 0.9 / 0.3 is slightly more than 3 in floating point
+TOLERANCE = 1e-9  # 2.1 kWh at 0.3 kW is 7 hours, although 2.1 / 0.3 is slightly more than 7 in floating point
 
 
 @dataclass(frozen=True)
@@ -118,11 +118,10 @@ def _charging_hours(day: date, load: FlexibleLoad) -> tuple[list[datetime], list
         return datetime.combine(d, time(hour), DK).astimezone(timezone.utc)
 
     start, end = load.night_window
-    next_day = day + timedelta(days=1)
-    # [22, 6] crosses midnight. With arrival at 17, [18, 23] is the same evening and [0, 6] the next morning.
-    crosses_midnight = start > end
-    start_day = day if crosses_midnight or end > load.unmanaged_start else next_day
-    night = hours_between(at(start_day, start), at(next_day if crosses_midnight else start_day, end))
+    # With arrival at 17, [18, 23] ends the same evening and [0, 6] the next morning. So does [22, 6],
+    # but with arrival at 01 it is the night that is already running.
+    end_day = day if end > load.unmanaged_start else day + timedelta(days=1)
+    night = hours_between(at(end_day - timedelta(days=start > end), start), at(end_day, end))
     arrival = at(day, load.unmanaged_start)
     # With arrival at 23 and the window [22, 6], the car is not home yet at 22.
     return hours_between(arrival, arrival + _hours_needed(load) * HOUR), [h for h in night if h >= arrival]

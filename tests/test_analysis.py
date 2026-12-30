@@ -136,6 +136,8 @@ def test_nothing_is_charged_before_the_car_is_home():
     (17, (22, 6), "05 22", "06 05"),
     (17, (9, 15), "06 09", "06 14"),  # over for today
     (17, (18, 0), "05 18", "05 23"),
+    (1, (22, 6), "05 01", "05 05"),  # home after midnight: the night that is already running, not the next one
+    (6, (22, 6), "05 22", "06 05"),
 ])
 def test_which_day_the_window_is_on(home, window, first, last):
     _, night = _charging_hours(date(2026, 1, 5), FlexibleLoad(1, 1, home, window))
@@ -169,12 +171,14 @@ def test_night_window_follows_the_clock_change(day, hours_in_window):
 
 
 def test_price_after_the_last_charging_hour_is_not_needed():
-    # 0.9 kWh at 0.3 kW is exactly 3 hours: 17, 18 and 19 local. The price for 20:00 (19:00 UTC) is missing.
-    # On arrival: 0.9 * (0.5+0.1+0.9+0.1)*1.25 = 0.9 * 2.00 = 1.80
+    # 2.1 kWh at 0.3 kW is exactly 7 hours: 10 to 16 local. The price for 17:00 (16:00 UTC) is missing.
+    # In floating point 2.1 / 0.3 is a little more than 7, which would ask for an eighth hour.
+    # On arrival: 2.1 * (0.5+0.1+0.3+0.1)*1.25 = 2.1 * 1.25 = 2.625
+    assert 2.1 / 0.3 > 7
     spot = flat_spot(date(2026, 1, 5), date(2026, 1, 7))
-    del spot[utc("2026-01-05T19:00")]
-    result = shift_load(spot, make_config(flexible_load=FlexibleLoad(0.9, 0.3, 17, (22, 6))), A, span(spot))
-    assert (result.days, result.unmanaged) == (1, pytest.approx(1.8))
+    del spot[utc("2026-01-05T16:00")]
+    result = shift_load(spot, make_config(flexible_load=FlexibleLoad(2.1, 0.3, 10, (22, 6))), A, span(spot))
+    assert (result.days, result.unmanaged) == (1, pytest.approx(2.625))
 
 
 @pytest.mark.parametrize("day, used, not_used", [
@@ -186,7 +190,7 @@ def test_price_after_the_last_charging_hour_is_not_needed():
 def test_start_time_on_the_night_of_a_clock_change(day, used, not_used):
     # Winter night (March and October): spot 1.70 in the hour used, (1.7+0.1+0.1+0.1)*1.25 = 2.50 for 1 kWh.
     # The neighbouring hour costs 9.70 and would give 12.50.
-    spot = flat_spot(day, date.fromordinal(day.toordinal() + 2), {utc(used): 1.7, utc(not_used): 9.7})
+    spot = flat_spot(day, date.fromordinal(day.toordinal() + 1), {utc(used): 1.7, utc(not_used): 9.7})
     result = shift_load(spot, make_config(flexible_load=FlexibleLoad(1, 1, 2, (22, 6))), A, span(spot))
     assert (result.days, result.unmanaged) == (1, pytest.approx(2.5))
 
