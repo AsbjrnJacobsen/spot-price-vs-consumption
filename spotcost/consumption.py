@@ -12,6 +12,13 @@ COLUMNS = ("Fradato", "Tildato", "Forbrug i kWh")
 
 def load_consumption(path: str | Path) -> dict[datetime, float | None]:
     """Return {UTC hour: kWh}. An empty value becomes None: a missing reading, not zero."""
+    try:
+        return _read(path)
+    except UnicodeDecodeError as e:
+        raise DataError(f"{path}: not a UTF-8 file. In Excel, save it as 'CSV UTF-8'.") from e
+
+
+def _read(path: str | Path) -> dict[datetime, float | None]:
     result: dict[datetime, float | None] = {}
     with open(path, encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f, delimiter=";")

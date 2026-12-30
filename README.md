@@ -62,11 +62,11 @@ Moving a 9 kWh daily load, 364 days (0 skipped, price missing), DKK incl. VAT
   cheapest hours of 22-06                    5506  (saves 3750)
 ```
 
-These amounts follow from the invented prices and tariffs. They say nothing about what anyone can save in reality.
+These amounts follow from the invented prices and tariffs. They say nothing about what anyone can save in reality. A saving is calculated before rounding, so it can differ by 1 from the two amounts shown.
 
 ### With your own data
 
-1. Put your export in `data/private/` (create the folder). It must have the columns `Fradato;Tildato;Forbrug i kWh`. Everything in `data/`, `config.toml`, `output/`, all JSON files and all CSV files except the test fixture are ignored by git.
+1. Put your export in `data/private/` (create the folder). It must be a UTF-8 file with the columns `Fradato;Tildato;Forbrug i kWh`. Everything in `data/`, `config.toml`, `output/`, all JSON files and all CSV files except the test fixture are ignored by git.
 2. Copy `spotcost/config.example.toml` to `config.toml` and replace every price. The example values are invented.
 3. Run:
 
@@ -88,7 +88,7 @@ Read their [terms and conditions](https://www.energidataservice.dk/terms-and-con
 python -m pytest
 ```
 
-Result: 84 passed (Python 3.12 on Windows, 3.11 and 3.13 on Linux). GitHub Actions runs the tests and the demo on both systems for every change. The tests do not use the network. Expected values are worked out by hand in the comments and cover the quarter-hour average, both clock changes, missing and duplicate hours, contract cost over a 745-hour October, load shifting, caching, rate limit errors and broken input files.
+Result: 88 passed (Python 3.12 on Windows, 3.11 and 3.13 on Linux). GitHub Actions runs the tests and the demo on both systems for every change. The tests do not use the network. Expected values are worked out by hand in the comments and cover the quarter-hour average, both clock changes, missing and duplicate hours, contract cost over a 745-hour October, load shifting, caching, rate limit errors and broken input files.
 
 It has also been run once on a real export file with prices from the live API. That worked, but the result is private and not included.
 

@@ -96,3 +96,10 @@ def test_a_column_that_appears_twice_is_rejected(tmp_path):
 def test_wrong_columns_are_named(tmp_path):
     with pytest.raises(DataError, match="Tildato"):
         load_consumption(write(tmp_path, header="Fradato;Forbrug i kWh\n"))
+
+
+def test_a_file_in_another_encoding_gives_a_short_error(tmp_path):
+    path = tmp_path / "excel.csv"
+    path.write_bytes('Målepunkt;Fradato;Tildato;Forbrug i kWh\n1;01-01-2026 00:00;01-01-2026 01:00;1,0\n'.encode("cp1252"))
+    with pytest.raises(DataError, match="UTF-8"):
+        load_consumption(path)

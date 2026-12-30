@@ -112,3 +112,20 @@ def test_broken_config_is_named(tmp_path, old, new, named):
 def test_gaps_show_which_october_hour_is_missing(capsys):
     _print_hours("Missing", [utc("2025-10-26T00:00"), utc("2025-10-26T01:00")])
     assert capsys.readouterr().out == "Missing: 2 (2025-10-26 02:00+0200, 2025-10-26 02:00+0100)\n"
+
+
+def test_a_gap_at_the_edge_of_the_chosen_period_is_still_a_gap(tmp_path, capsys):
+    # The file covers 30 September to 2 November. The first and the last hour of October are not in it.
+    hours = hours_between(local_midnight(date(2025, 9, 30)), local_midnight(date(2025, 11, 2)))
+    october = [h for h in hours if to_local(h).month == 10]
+    rows = [f'="{to_local(h):%d-%m-%Y %H:%M}";="{to_local(h + HOUR):%d-%m-%Y %H:%M}";1,0'
+            for h in hours if h not in (october[0], october[-1])]
+    (tmp_path / "c.csv").write_text("\n".join(["Fradato;Tildato;Forbrug i kWh", *rows]), "utf-8")
+    records = [record(f"{h:%Y-%m-%dT%H}:{m}:00", 500) for h in hours for m in ("00", "15", "30", "45")]
+    (tmp_path / "p.json").write_text(json.dumps({"records": records}))
+    assert main(["analyse", "--consumption", str(tmp_path / "c.csv"), "--prices", str(tmp_path / "p.json"), "--config",
+                 str(EXAMPLE_CONFIG), "--from", "2025-10-01", "--to", "2025-11-01", "--out", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    # October has 31 * 24 + 1 = 745 hours.
+    assert "743 hours with a price" in out
+    assert "missing in the consumption file: 2 (2025-10-01 00:00+0200, 2025-10-31 23:00+0100)" in out

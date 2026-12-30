@@ -94,9 +94,10 @@ def _print_hours(label: str, hours: list[datetime], limit: int = 3) -> None:
 
 
 def _within(consumption: dict[datetime, float | None], start: date | None, end: date | None) -> dict[datetime, float | None]:
-    kept = {h: v for h, v in consumption.items()
+    # Every hour the file spans, so a row missing at the edge of the chosen period still counts as a gap.
+    kept = {h: consumption.get(h) for h in hours_between(min(consumption), max(consumption) + HOUR)
             if (not start or h >= local_midnight(start)) and (not end or h < local_midnight(end))}
-    if not kept:
+    if all(v is None for v in kept.values()):
         raise DataError("No consumption between --from and --to")
     return kept
 
