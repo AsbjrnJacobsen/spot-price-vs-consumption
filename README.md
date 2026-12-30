@@ -108,4 +108,4 @@ It has also been run once on a real export file with prices from the live API. T
 
 AI coding agents wrote most of the code. I set the requirements, chose between solutions, tested and approved.
 
-No license has been chosen yet.
+MIT, see [LICENSE](LICENSE).
