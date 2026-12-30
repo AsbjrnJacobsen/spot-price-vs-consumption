@@ -5,6 +5,7 @@ hourly, so the four quarter-hour prices are averaged before the two are matched.
 assumes even use within the hour, which makes every cost in this program an estimate.
 """
 import json
+import math
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -86,6 +87,8 @@ def _parse(record: dict) -> tuple[datetime, str, float | None]:
         t, price = datetime.fromisoformat(record["TimeUTC"]), record["DayAheadPriceDKK"]
         if t.tzinfo or t.minute not in QUARTERS or t.second or t.microsecond:
             raise ValueError("TimeUTC must be a quarter-hour without a UTC offset")
+        if price is not None and (type(price) not in (int, float) or not math.isfinite(price)):
+            raise ValueError("DayAheadPriceDKK must be a finite number or null")
         return t.replace(tzinfo=timezone.utc), record["PriceArea"], None if price is None else price / 1000
     except (KeyError, TypeError, ValueError) as e:
         raise DataError(f"Not a DayAheadPrices record: {str(record)[:100]}") from e

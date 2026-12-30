@@ -88,18 +88,18 @@ Read their [terms and conditions](https://www.energidataservice.dk/terms-and-con
 python -m pytest
 ```
 
-Result: 66 passed (Python 3.12, Windows). The tests do not use the network. Expected values are worked out by hand in the comments and cover the quarter-hour average, both clock changes, missing and duplicate hours, contract cost over a 745-hour October, load shifting, caching, rate limit errors and broken input files.
+Result: 72 passed (Python 3.12, Windows). The tests do not use the network. Expected values are worked out by hand in the comments and cover the quarter-hour average, both clock changes, missing and duplicate hours, contract cost over a 745-hour October, load shifting, caching, rate limit errors and broken input files.
 
 It has also been run once on a real export file with prices from the live API. That worked, but the result is private and not included.
 
 ## Known limitations
 
 - Every cost is an estimate. The hourly average price assumes that power is used evenly within each hour. If prices are settled per quarter-hour, using it all in the most expensive quarter costs more than shown here.
-- The dataset starts on 1 October 2025. Earlier consumption is reported as "price is missing".
+- The dataset starts on 1 October 2025. Earlier consumption is counted as "price is missing". If none of the hours has a price, the program stops with an error instead of a report.
 - The API answered "429 Too Many Requests" to a second call within about a minute. The program therefore fetches all missing months in one request. If it is still rejected, it stops and shows the waiting time, if the API gives one.
 - Tariffs are one set of bands with a summer and a winter price. Tariffs that change during the year, and reduced electricity tax, are not supported.
-- Contracts are spot price plus markup and monthly fee. Fixed-price contracts are not supported.
-- The flexible load is priced on its own. It is not subtracted from the consumption file, and charging losses and battery limits are ignored.
+- Contracts are spot price plus markup and monthly fee. Fixed-price contracts are not supported. The fee follows the period in the consumption file, also for hours without a price, while the energy cost only covers the hours that have one.
+- The flexible load is a separate, made-up load that is priced on its own against past prices. It is not subtracted from the consumption file, and charging losses and battery limits are ignored. Nights that are too short for the load are counted and left out.
 - "Cheapest hours" uses the actual day-ahead prices. They are published in the early afternoon for the following day, so they are known before the night starts.
 - Clock times for the load follow the wall clock. When clocks change, 02:00 means 03:00 in March, where it does not exist, and the first of the two 02:00 hours in October.
 - Only one export format is supported, and only hourly rows.

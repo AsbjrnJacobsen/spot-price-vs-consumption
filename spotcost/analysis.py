@@ -33,7 +33,8 @@ class BandRow:
 @dataclass(frozen=True)
 class ShiftResult:
     days: int
-    skipped_days: int
+    skipped_days: int  # a needed price is missing
+    short_days: int  # the load does not fit between arrival and the end of the night window
     unmanaged: float  # DKK incl. VAT for all days
     timer: float
     cheapest: float
@@ -44,7 +45,7 @@ def match(consumption: dict[datetime, float | None], spot: dict[datetime, float]
     read = {h: kwh for h, kwh in sorted(consumption.items()) if kwh is not None}
     priced = [Hour(h, to_local(h), kwh, spot[h]) for h, kwh in read.items() if h in spot]
     if not priced:
-        raise DataError("No hour has both consumption and a price. Do the periods overlap?")
+        raise DataError(f"None of the {len(read)} hours with a reading has a price. Do the periods overlap?")
     return priced, [h for h in read if h not in spot]
 
 
@@ -54,10 +55,11 @@ def spot_averages(hours: list[Hour]) -> tuple[float | None, float]:
     return sum(h.kwh * h.spot for h in hours) / total if total else None, mean(h.spot for h in hours)
 
 
-def contract_cost(hours: list[Hour], cfg: Config, contract: Contract) -> float:
-    """DKK incl. VAT. The fee is charged per calendar month in proportion to the hours covered."""
+def contract_cost(hours: list[Hour], cfg: Config, contract: Contract, period: list[datetime]) -> float:
+    """DKK incl. VAT. The fee follows the period (every UTC hour in it), in proportion to the calendar
+    month. It is owed for hours without a reading or a price too, so gaps do not make it smaller."""
     energy = sum(h.kwh * cfg.unit_price(h.spot, h.local, contract) for h in hours)
-    months = sum(n / _hours_in_month(*ym) for ym, n in Counter((h.local.year, h.local.month) for h in hours).items())
+    months = sum(n / _hours_in_month(*ym) for ym, n in Counter((t.year, t.month) for t in map(to_local, period)).items())
     return energy + months * contract.monthly_fee * (1 + cfg.vat)
 
 
@@ -82,28 +84,34 @@ def by_band_and_season(hours: list[Hour], cfg: Config, contract: Contract) -> li
     return rows
 
 
-def shift_load(spot: dict[datetime, float], cfg: Config, contract: Contract) -> ShiftResult:
+def shift_load(spot: dict[datetime, float], cfg: Config, contract: Contract, period: list[datetime]) -> ShiftResult:
     """Price one daily charge in three ways: on arrival, on a timer, in the cheapest night hours.
 
-    Tariffs are included when hours are ranked. Days where a needed price is missing are
-    skipped for all three, so the totals cover the same days. With no complete day, days is 0.
+    Tariffs are included when hours are ranked. Only days whose charging hours all lie in the period
+    count. Of those, days where a needed price is missing or the night is too short are left out of
+    all three, so the totals cover the same days. With no complete day, days is 0.
     """
     load = cfg.flexible_load
     price = {h: cfg.unit_price(s, to_local(h), contract) for h, s in spot.items()}
-    totals, days, skipped = [0.0, 0.0, 0.0], 0, 0
-    day, last = to_local(min(spot)).date(), to_local(max(spot)).date()
+    totals, days, skipped, short = [0.0, 0.0, 0.0], 0, 0, 0
+    day, last = to_local(period[0]).date(), to_local(period[-1]).date()
     while day <= last:
         arrival, night = _charging_hours(day, load)
-        if day == last and max(arrival + night) > max(spot):
-            break  # the period ends before the last night does
         day += timedelta(days=1)
+        if min(arrival + night) < period[0] or max(arrival + night) > period[-1]:
+            continue  # the period starts or ends in the middle of this one
+        if len(night) < len(arrival):
+            short += 1
+            continue
         if any(h not in price for h in arrival + night):
             skipped += 1
             continue
         days += 1
         for i, order in enumerate((arrival, night, sorted(night, key=price.__getitem__))):
             totals[i] += _fill(order, load, price)
-    return ShiftResult(days, skipped, *totals)
+    if short and not days and not skipped:
+        raise DataError("The night window is too short for the flexible load")
+    return ShiftResult(days, skipped, short, *totals)
 
 
 def _charging_hours(day: date, load: FlexibleLoad) -> tuple[list[datetime], list[datetime]]:
@@ -116,7 +124,8 @@ def _charging_hours(day: date, load: FlexibleLoad) -> tuple[list[datetime], list
     night_day = day if start > end else day + timedelta(days=1)
     night = hours_between(at(night_day, start), at(day + timedelta(days=1), end))
     arrival = at(day, load.unmanaged_start)
-    return hours_between(arrival, arrival + _hours_needed(load) * HOUR), night
+    # With arrival at 23 and the window [22, 6], the car is not home yet at 22.
+    return hours_between(arrival, arrival + _hours_needed(load) * HOUR), [h for h in night if h >= arrival]
 
 
 def _hours_needed(load: FlexibleLoad) -> int:
@@ -124,12 +133,10 @@ def _hours_needed(load: FlexibleLoad) -> int:
 
 
 def _fill(order: list[datetime], load: FlexibleLoad, price: dict[datetime, float]) -> float:
-    """Charge at full power hour by hour in the given order until the car is full."""
+    """Charge at full power hour by hour in the given order until the car is full. The hours must be enough."""
     left, cost = load.kwh_per_day, 0.0
     for h in order:
         kwh = min(left, load.max_kw)
         cost += kwh * price[h]
         left -= kwh
-    if left > TOLERANCE:
-        raise DataError("The night window is too short for the flexible load")
     return cost

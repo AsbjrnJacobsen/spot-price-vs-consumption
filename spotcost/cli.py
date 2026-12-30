@@ -10,7 +10,7 @@ from .config import Config, load_config
 from .consumption import load_consumption, missing_hours
 from .demo import write_demo_files
 from .prices import fetch_records, hourly_means, load_records
-from .timeaxis import local_midnight, to_local
+from .timeaxis import HOUR, hours_between, local_midnight, to_local
 
 EXAMPLE_CONFIG = Path(__file__).with_name("config.example.toml")
 
@@ -46,6 +46,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _report(consumption: dict[datetime, float | None], spot: dict[datetime, float], cfg: Config, chart: Path, note: str):
     hours, unpriced = analysis.match(consumption, spot)
+    period = hours_between(min(consumption), max(consumption) + HOUR)
     contract = cfg.contracts[0]
 
     print(f"Period: {hours[0].local:%Y-%m-%d} to {hours[-1].local:%Y-%m-%d}, {len(hours)} hours with a price")
@@ -61,7 +62,7 @@ def _report(consumption: dict[datetime, float | None], spot: dict[datetime, floa
     total = sum(h.kwh for h in hours)
     print(f"\nEstimated cost for {total:.0f} kWh, DKK incl. VAT, tariffs and monthly fee")
     for c in cfg.contracts:
-        cost = analysis.contract_cost(hours, cfg, c)
+        cost = analysis.contract_cost(hours, cfg, c, period)
         print(f"  {c.name:<38}{cost:9.0f}  ({f'{cost / total:.2f}' if total else 'not available'} per kWh)")
 
     print(f"\nPrice by season and time of day, DKK/kWh incl. VAT ({contract.name})")
@@ -70,9 +71,10 @@ def _report(consumption: dict[datetime, float | None], spot: dict[datetime, floa
         paid = "-" if r.paid_price is None else f"{r.paid_price:.2f}"
         print(f"  {r.season + ' ' + r.band:<18}{r.kwh:8.0f}{r.mean_price:10.2f}{paid:>8}")
 
-    load, s = cfg.flexible_load, analysis.shift_load(spot, cfg, contract)
+    load, s = cfg.flexible_load, analysis.shift_load(spot, cfg, contract, period)
     window = "{:02d}-{:02d}".format(*load.night_window)
-    print(f"\nMoving a {load.kwh_per_day:g} kWh daily load, {s.days} days ({s.skipped_days} skipped, price missing), DKK incl. VAT")
+    short = f"; {s.short_days} left out, night too short for the load" if s.short_days else ""
+    print(f"\nMoving a {load.kwh_per_day:g} kWh daily load, {s.days} days ({s.skipped_days} skipped, price missing{short}), DKK incl. VAT")
     if not s.days:
         print("  not calculated: no complete day and night with prices")
     for label, cost in () if not s.days else ((f"starts at {load.unmanaged_start}:00", s.unmanaged),

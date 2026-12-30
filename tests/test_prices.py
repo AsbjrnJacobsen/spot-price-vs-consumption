@@ -52,7 +52,8 @@ def test_file_that_is_not_an_api_response(tmp_path, body):
         load_records(path)
 
 
-@pytest.mark.parametrize("bad", [None, {"PriceArea": "DK1"}, record("yesterday", 100), record("2026-01-05T10:00:00", "100")])
+@pytest.mark.parametrize("bad", [None, {"PriceArea": "DK1"}, record("yesterday", 100), record("2026-01-05T10:00:00", "100"),
+                                 record("2026-01-05T10:00:00", True), record("2026-01-05T10:00:00", float("inf"))])
 def test_broken_price_record_is_shown_in_the_error(bad):
     with pytest.raises(DataError, match="Not a DayAheadPrices record"):
         hourly_means([bad], "DK1")

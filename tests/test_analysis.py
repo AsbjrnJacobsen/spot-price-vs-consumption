@@ -8,7 +8,7 @@ from spotcost import DataError
 from spotcost.analysis import by_band_and_season, contract_cost, match, shift_load, spot_averages
 from spotcost.chart import save_chart
 from spotcost.config import Band, FlexibleLoad
-from spotcost.timeaxis import hours_between, local_midnight, to_local
+from spotcost.timeaxis import HOUR, hours_between, local_midnight, to_local
 
 CFG = make_config()
 A, B = CFG.contracts
@@ -45,15 +45,23 @@ def test_contract_cost_for_a_full_month():
     # B: (745 * (0.50 + 0.00 + 0.10) + 260.50) * 1.25 + one fee of 40 * 1.25 = 884.375 + 50 = 934.375
     month = hours_between(local_midnight(date(2025, 10, 1)), local_midnight(date(2025, 11, 1)))
     hours, _ = match(dict.fromkeys(month, 1.0), dict.fromkeys(month, 0.5))
-    assert contract_cost(hours, CFG, A) == pytest.approx(977.50)
-    assert contract_cost(hours, CFG, B) == pytest.approx(934.375)
+    assert contract_cost(hours, CFG, A, month) == pytest.approx(977.50)
+    assert contract_cost(hours, CFG, B, month) == pytest.approx(934.375)
 
 
-def test_monthly_fee_is_proportional_to_the_hours_covered():
+def test_monthly_fee_is_proportional_to_the_period():
     # 15 of 30 days in November and no consumption: half a fee, 40 * 1.25 / 2 = 25
     half = hours_between(local_midnight(date(2025, 11, 1)), local_midnight(date(2025, 11, 16)))
     hours, _ = match(dict.fromkeys(half, 0.0), dict.fromkeys(half, 0.5))
-    assert contract_cost(hours, CFG, B) == pytest.approx(25.0)
+    assert contract_cost(hours, CFG, B, half) == pytest.approx(25.0)
+
+
+def test_missing_prices_do_not_make_the_monthly_fee_smaller():
+    # All 30 days of November have readings of 0 kWh, but the last 10 have no price. The fee is still 40 * 1.25 = 50.
+    month = hours_between(local_midnight(date(2025, 11, 1)), local_midnight(date(2025, 12, 1)))
+    hours, unpriced = match(dict.fromkeys(month, 0.0), dict.fromkeys(month[:480], 0.5))
+    assert (len(hours), len(unpriced)) == (480, 240)
+    assert contract_cost(hours, CFG, B, month) == pytest.approx(50.0)
 
 
 def test_band_and_season_table():
@@ -72,6 +80,11 @@ def flat_spot(first: date, last: date, changes: dict | None = None) -> dict:
     return dict.fromkeys(hours_between(local_midnight(first), local_midnight(last)), 0.5) | (changes or {})
 
 
+def span(spot: dict) -> list:
+    """The period when the consumption file covers the same days as the prices."""
+    return hours_between(min(spot), max(spot) + HOUR)
+
+
 def test_shifting_a_load_to_the_cheapest_night_hours():
     # 5 kWh at 2 kW = 2 + 2 + 1 kWh. Contract A, winter, spot 0.50 except where noted.
     # Local 03:00 = 02:00 UTC costs 0.10 and 04:00 = 03:00 UTC costs 0.20.
@@ -79,7 +92,7 @@ def test_shifting_a_load_to_the_cheapest_night_hours():
     # Timer, 22, 23 and 00:    4 * (0.5+0.1+0.3+0.1)*1.25 + 1 * (0.5+0.1+0.1+0.1)*1.25 = 5.00 + 1.00 = 6.00
     # Cheapest, 03, 04, other: 2 * 0.4*1.25 + 2 * 0.5*1.25 + 1 * 0.8*1.25 = 1.00 + 1.25 + 1.00 = 3.25
     spot = flat_spot(date(2026, 1, 5), date(2026, 1, 7), {utc("2026-01-06T02:00"): 0.1, utc("2026-01-06T03:00"): 0.2})
-    result = shift_load(spot, CFG, A)
+    result = shift_load(spot, CFG, A, span(spot))
     assert (result.days, result.skipped_days) == (1, 0)
     assert result.unmanaged == pytest.approx(10.0)
     assert result.timer == pytest.approx(6.0)
@@ -90,21 +103,44 @@ def test_grid_tariff_counts_when_hours_are_ranked():
     # Spot is lowest at 22:00 local (21:00 UTC), but the evening tariff makes 22:00 dearer than the night hours:
     # 22:00: (0.35+0.1+0.3+0.1)*1.25 = 1.0625. Night: (0.5+0.1+0.1+0.1)*1.25 = 1.00, times 5 kWh = 5.00
     spot = flat_spot(date(2026, 1, 5), date(2026, 1, 7), {utc("2026-01-05T21:00"): 0.35})
-    assert shift_load(spot, CFG, A).cheapest == pytest.approx(5.0)
+    assert shift_load(spot, CFG, A, span(spot)).cheapest == pytest.approx(5.0)
 
 
 def test_day_with_a_missing_price_is_skipped_and_counted():
     spot = flat_spot(date(2026, 1, 5), date(2026, 1, 8))
     del spot[utc("2026-01-06T02:00")]  # in the first night
-    result = shift_load(spot, CFG, A)
+    result = shift_load(spot, CFG, A, span(spot))
     assert (result.days, result.skipped_days, result.unmanaged) == (1, 1, pytest.approx(10.0))
+
+
+def test_nights_without_prices_at_the_edge_of_the_period_are_counted_as_skipped():
+    # Readings for 5-7 January, prices only for 5 and 6. The night 5-6 is complete and 6-7 lacks prices.
+    # The night 7-8 is outside the period, so it is neither priced nor counted.
+    period = hours_between(local_midnight(date(2026, 1, 5)), local_midnight(date(2026, 1, 8)))
+    result = shift_load(flat_spot(date(2026, 1, 5), date(2026, 1, 7)), CFG, A, period)
+    assert (result.days, result.skipped_days) == (1, 1)
+
+
+def test_nothing_is_charged_before_the_car_is_home():
+    # Home at 23:00, window 22-06, 2 kWh at 2 kW. 22:00 (21:00 UTC) is almost free, but the car is not there yet.
+    # Timer at 23:00: 2 * (0.5+0.1+0.3+0.1)*1.25 = 2.50. Cheapest is a night hour: 2 * (0.5+0.1+0.1+0.1)*1.25 = 2.00
+    spot = flat_spot(date(2026, 1, 5), date(2026, 1, 7), {utc("2026-01-05T21:00"): 0.01})
+    result = shift_load(spot, make_config(flexible_load=FlexibleLoad(2, 2, 23, (22, 6))), A, span(spot))
+    assert (result.days, result.timer, result.cheapest) == (1, pytest.approx(2.5), pytest.approx(2.0))
+
+
+def test_a_night_that_is_too_short_does_not_stop_the_others():
+    # 8 kWh at 1 kW fits in 22-06, except on the night of 28-29 March 2026, which is an hour shorter.
+    spot = flat_spot(date(2026, 3, 27), date(2026, 3, 31))
+    result = shift_load(spot, make_config(flexible_load=FlexibleLoad(8, 1, 8, (22, 6))), A, span(spot))
+    assert (result.days, result.skipped_days, result.short_days) == (2, 0, 1)
 
 
 def test_night_window_that_ends_at_midnight_needs_no_prices_from_the_next_day():
     # One day of prices. 4 kWh at 2 kW, winter, spot 0.50.
     # On arrival, 17 and 18: 4 * (0.5+0.1+0.9+0.1)*1.25 = 8.00. Night, 22 and 23: 4 * (0.5+0.1+0.3+0.1)*1.25 = 5.00
     spot = flat_spot(date(2026, 1, 5), date(2026, 1, 6))
-    result = shift_load(spot, make_config(flexible_load=FlexibleLoad(4, 2, 17, (22, 0))), A)
+    result = shift_load(spot, make_config(flexible_load=FlexibleLoad(4, 2, 17, (22, 0))), A, span(spot))
     assert (result.days, result.skipped_days) == (1, 0)
     assert (result.unmanaged, result.timer, result.cheapest) == (pytest.approx(8), pytest.approx(5), pytest.approx(5))
 
@@ -114,9 +150,9 @@ def test_night_window_follows_the_clock_change(day, hours_in_window):
     # 1 kW for as many hours as the window has: it fits exactly, and one hour more does not.
     spot = flat_spot(day, date.fromordinal(day.toordinal() + 2))
     fits = make_config(flexible_load=FlexibleLoad(hours_in_window, 1, 8, (22, 6)))
-    assert shift_load(spot, fits, A).days == 1
+    assert shift_load(spot, fits, A, span(spot)).days == 1
     with pytest.raises(DataError, match="too short"):
-        shift_load(spot, make_config(flexible_load=FlexibleLoad(hours_in_window + 1, 1, 8, (22, 6))), A)
+        shift_load(spot, make_config(flexible_load=FlexibleLoad(hours_in_window + 1, 1, 8, (22, 6))), A, span(spot))
 
 
 def test_price_after_the_last_charging_hour_is_not_needed():
@@ -124,7 +160,7 @@ def test_price_after_the_last_charging_hour_is_not_needed():
     # On arrival: 0.9 * (0.5+0.1+0.9+0.1)*1.25 = 0.9 * 2.00 = 1.80
     spot = flat_spot(date(2026, 1, 5), date(2026, 1, 7))
     del spot[utc("2026-01-05T19:00")]
-    result = shift_load(spot, make_config(flexible_load=FlexibleLoad(0.9, 0.3, 17, (22, 6))), A)
+    result = shift_load(spot, make_config(flexible_load=FlexibleLoad(0.9, 0.3, 17, (22, 6))), A, span(spot))
     assert (result.days, result.unmanaged) == (1, pytest.approx(1.8))
 
 
@@ -138,7 +174,7 @@ def test_start_time_on_the_night_of_a_clock_change(day, used, not_used):
     # Winter night (March and October): spot 1.70 in the hour used, (1.7+0.1+0.1+0.1)*1.25 = 2.50 for 1 kWh.
     # The neighbouring hour costs 9.70 and would give 12.50.
     spot = flat_spot(day, date.fromordinal(day.toordinal() + 2), {utc(used): 1.7, utc(not_used): 9.7})
-    result = shift_load(spot, make_config(flexible_load=FlexibleLoad(1, 1, 2, (22, 6))), A)
+    result = shift_load(spot, make_config(flexible_load=FlexibleLoad(1, 1, 2, (22, 6))), A, span(spot))
     assert (result.days, result.unmanaged) == (1, pytest.approx(2.5))
 
 
