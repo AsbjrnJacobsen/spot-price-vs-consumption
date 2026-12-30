@@ -62,7 +62,7 @@ Moving a 9 kWh daily load, 364 days (0 skipped, price missing), DKK incl. VAT
   cheapest hours of 22-06                    5506  (saves 3750)
 ```
 
-These amounts follow from the invented prices and tariffs. They say nothing about what anyone can save in reality. A saving is calculated before rounding, so it can differ by 1 from the two amounts shown.
+These amounts follow from the invented prices and tariffs. They say nothing about what anyone can save in reality. A saving is calculated before rounding, so it can be 1 away from the difference between the amounts shown.
 
 ### With your own data
 
@@ -88,7 +88,7 @@ Read their [terms and conditions](https://www.energidataservice.dk/terms-and-con
 python -m pytest
 ```
 
-Result: 88 passed (Python 3.12 on Windows, 3.11 and 3.13 on Linux). GitHub Actions runs the tests and the demo on both systems for every change. The tests do not use the network. Expected values are worked out by hand in the comments and cover the quarter-hour average, both clock changes, missing and duplicate hours, contract cost over a 745-hour October, load shifting, caching, rate limit errors and broken input files.
+Result: 90 passed (Python 3.12 on Windows, 3.11 and 3.13 on Linux). GitHub Actions runs the tests and the demo on both systems for every change. The tests do not use the network. Expected values are worked out by hand in the comments and cover the quarter-hour average, both clock changes, missing and duplicate hours, contract cost over a 745-hour October, load shifting, caching, rate limit errors and broken input files.
 
 It has also been run once on a real export file with prices from the live API. That worked, but the result is private and not included.
 

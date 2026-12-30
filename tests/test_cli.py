@@ -5,7 +5,7 @@ import pytest
 from helpers import record, utc
 
 from spotcost import DataError, prices
-from spotcost.cli import EXAMPLE_CONFIG, _print_hours, main
+from spotcost.cli import EXAMPLE_CONFIG, _print_hours, _within, main
 from spotcost.config import load_config
 from spotcost.demo import write_demo_files
 from spotcost.timeaxis import HOUR, hours_between, local_midnight, to_local
@@ -129,3 +129,12 @@ def test_a_gap_at_the_edge_of_the_chosen_period_is_still_a_gap(tmp_path, capsys)
     # October has 31 * 24 + 1 = 745 hours.
     assert "743 hours with a price" in out
     assert "missing in the consumption file: 2 (2025-10-01 00:00+0200, 2025-10-31 23:00+0100)" in out
+
+
+def test_a_wrong_year_outside_the_chosen_period_does_not_matter():
+    # Counting every hour until the year 9026 would take gigabytes of memory.
+    day = hours_between(local_midnight(date(2026, 1, 1)), local_midnight(date(2026, 1, 2)))
+    consumption = {**{h: 1.0 for h in day}, local_midnight(date(9026, 1, 1)): 1.0}
+    assert list(_within(consumption, date(2026, 1, 1), date(2026, 1, 2))) == day
+    with pytest.raises(DataError, match="No consumption between"):
+        _within(consumption, date(2027, 1, 1), date(2027, 1, 2))

@@ -120,9 +120,9 @@ def _charging_hours(day: date, load: FlexibleLoad) -> tuple[list[datetime], list
     start, end = load.night_window
     # With arrival at 17, [18, 23] ends the same evening and [0, 6] the next morning. So does [22, 6],
     # but with arrival at 01 it is the night that is already running.
-    end_day = day if end > load.unmanaged_start else day + timedelta(days=1)
-    night = hours_between(at(end_day - timedelta(days=start > end), start), at(end_day, end))
     arrival = at(day, load.unmanaged_start)
+    end_day = day if at(day, end) > arrival else day + timedelta(days=1)
+    night = hours_between(at(end_day - timedelta(days=start > end), start), at(end_day, end))
     # With arrival at 23 and the window [22, 6], the car is not home yet at 22.
     return hours_between(arrival, arrival + _hours_needed(load) * HOUR), [h for h in night if h >= arrival]
 

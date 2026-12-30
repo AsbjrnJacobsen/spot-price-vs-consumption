@@ -144,6 +144,12 @@ def test_which_day_the_window_is_on(home, window, first, last):
     assert [f"{to_local(h):%d %H}" for h in (night[0], night[-1])] == [first, last]
 
 
+def test_a_window_that_closes_at_the_hour_that_does_not_exist():
+    # 29 March 2026: home at 02:00 is 03:00, when the window [22, 3] has just closed. So it is the next night.
+    _, night = _charging_hours(date(2026, 3, 29), FlexibleLoad(1, 1, 2, (22, 3)))
+    assert [f"{to_local(h):%d %H}" for h in (night[0], night[-1])] == ["29 22", "30 02"]
+
+
 def test_a_night_that_is_too_short_does_not_stop_the_others():
     # 8 kWh at 1 kW fits in 22-06, except on the night of 28-29 March 2026, which is an hour shorter.
     spot = flat_spot(date(2026, 3, 27), date(2026, 3, 31))
