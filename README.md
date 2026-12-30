@@ -88,7 +88,7 @@ Read their [terms and conditions](https://www.energidataservice.dk/terms-and-con
 python -m pytest
 ```
 
-Result: 72 passed (Python 3.12, Windows). The tests do not use the network. Expected values are worked out by hand in the comments and cover the quarter-hour average, both clock changes, missing and duplicate hours, contract cost over a 745-hour October, load shifting, caching, rate limit errors and broken input files.
+Result: 75 passed (Python 3.12, Windows). The tests do not use the network. Expected values are worked out by hand in the comments and cover the quarter-hour average, both clock changes, missing and duplicate hours, contract cost over a 745-hour October, load shifting, caching, rate limit errors and broken input files.
 
 It has also been run once on a real export file with prices from the live API. That worked, but the result is private and not included.
 

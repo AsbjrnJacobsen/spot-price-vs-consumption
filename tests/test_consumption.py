@@ -84,6 +84,12 @@ def test_duplicate_hour_is_rejected(tmp_path):
         load_consumption(write(tmp_path, row, row))
 
 
+def test_a_column_that_appears_twice_is_rejected(tmp_path):
+    with pytest.raises(DataError, match="line 1.*more than once: Forbrug i kWh"):
+        load_consumption(write(tmp_path, ("10-06-2026 10:00", "10-06-2026 11:00", "1,0"),
+                               header="Fradato;Tildato;Forbrug i kWh;Forbrug i kWh\n"))
+
+
 def test_wrong_columns_are_named(tmp_path):
     with pytest.raises(DataError, match="Tildato"):
         load_consumption(write(tmp_path, header="Fradato;Forbrug i kWh\n"))

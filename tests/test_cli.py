@@ -63,6 +63,24 @@ def test_a_month_without_consumption_still_costs_the_monthly_fee(tmp_path, capsy
     assert "Example C: fee only 56 (not available per kWh)" in lines
 
 
+def test_report_covers_the_whole_period_and_ends_with_a_chart(tmp_path, capsys):
+    # Consumption for November and December, prices for December only, and a car that never gets full at night.
+    period = hours_between(local_midnight(date(2025, 11, 1)), local_midnight(date(2026, 1, 1)))
+    rows = [f'="{to_local(h):%d-%m-%Y %H:%M}";="{to_local(h + HOUR):%d-%m-%Y %H:%M}";1,0' for h in period]
+    (tmp_path / "c.csv").write_text("\n".join(["Fradato;Tildato;Forbrug i kWh", *rows]), "utf-8")
+    priced = [h for h in period if h >= local_midnight(date(2025, 12, 1))]
+    records = [record(f"{h:%Y-%m-%dT%H}:{m}:00", 500) for h in priced for m in ("00", "15", "30", "45")]
+    (tmp_path / "p.json").write_text(json.dumps({"records": records}))
+    (tmp_path / "config.toml").write_text(EXAMPLE_CONFIG.read_text("utf-8").replace("max_kw = 3.6", "max_kw = 1"), "utf-8")
+    code = main(["analyse", "--consumption", str(tmp_path / "c.csv"), "--prices", str(tmp_path / "p.json"),
+                 "--config", str(tmp_path / "config.toml"), "--out", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "Period: 2025-11-01 to 2025-12-31, 744 hours with a price" in out  # 31 * 24
+    assert "not calculated" in out and "too short" in out
+    assert (tmp_path / "price_by_hour.png").exists()
+
+
 def test_errors_are_short_and_give_exit_code_1(tmp_path, capsys):
     assert main(["analyse", "--consumption", str(tmp_path / "nope.csv"), "--config", str(EXAMPLE_CONFIG)]) == 1
     assert capsys.readouterr().err.startswith("Error:")
@@ -78,6 +96,7 @@ def test_example_config_is_marked_as_an_example():
     ("vat = 0.25", 'vat = "25 %"', "vat"),
     ("max_kw = 3.6", "max_kw = 0", "max_kw"),
     ("max_kw = 3.6", "max_kw = nan", "max_kw"),
+    ("unmanaged_start = 17", "unmanaged_start = 17.0", "unmanaged_start"),
     ("[22, 6]", "[22]", "night_window"),
     ("[22, 6]", "[22, 25]", "night_window"),
     ("[10, 11, 12, 1, 2, 3]", "[10, 11, 12, 13]", "winter_months"),

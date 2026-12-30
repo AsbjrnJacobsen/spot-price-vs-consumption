@@ -151,8 +151,8 @@ def test_night_window_follows_the_clock_change(day, hours_in_window):
     spot = flat_spot(day, date.fromordinal(day.toordinal() + 2))
     fits = make_config(flexible_load=FlexibleLoad(hours_in_window, 1, 8, (22, 6)))
     assert shift_load(spot, fits, A, span(spot)).days == 1
-    with pytest.raises(DataError, match="too short"):
-        shift_load(spot, make_config(flexible_load=FlexibleLoad(hours_in_window + 1, 1, 8, (22, 6))), A, span(spot))
+    result = shift_load(spot, make_config(flexible_load=FlexibleLoad(hours_in_window + 1, 1, 8, (22, 6))), A, span(spot))
+    assert (result.days, result.short_days) == (0, 1)
 
 
 def test_price_after_the_last_charging_hour_is_not_needed():

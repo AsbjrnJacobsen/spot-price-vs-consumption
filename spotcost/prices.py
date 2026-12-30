@@ -67,7 +67,10 @@ def fetch_records(first: date, last: date, area: str, cache: str | Path) -> list
         hours = hours_between(local_midnight(m), local_midnight(_next_month(m)))
         if hourly_means(by_month[m], area).keys() >= set(hours):
             files[m].parent.mkdir(parents=True, exist_ok=True)
-            files[m].write_text(json.dumps({"records": by_month[m]}), "utf-8")
+            # Under another name first, so an interrupted write is never mistaken for a cached month.
+            part = files[m].with_suffix(".part")
+            part.write_text(json.dumps({"records": by_month[m]}), "utf-8")
+            part.replace(files[m])
     return records
 
 

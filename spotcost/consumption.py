@@ -17,6 +17,8 @@ def load_consumption(path: str | Path) -> dict[datetime, float | None]:
         reader = csv.DictReader(f, delimiter=";")
         if missing := [c for c in COLUMNS if c not in (reader.fieldnames or [])]:
             raise DataError(f"{path}: missing column(s): {', '.join(missing)}")
+        if twice := [c for c in COLUMNS if reader.fieldnames.count(c) > 1]:
+            raise DataError(f"{path}, line 1: column(s) that appear more than once: {', '.join(twice)}")
         for row in reader:
             try:
                 start, end = (_timestamp(row[c]) for c in COLUMNS[:2])

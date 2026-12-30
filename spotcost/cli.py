@@ -49,7 +49,7 @@ def _report(consumption: dict[datetime, float | None], spot: dict[datetime, floa
     period = hours_between(min(consumption), max(consumption) + HOUR)
     contract = cfg.contracts[0]
 
-    print(f"Period: {hours[0].local:%Y-%m-%d} to {hours[-1].local:%Y-%m-%d}, {len(hours)} hours with a price")
+    print(f"Period: {to_local(period[0]):%Y-%m-%d} to {to_local(period[-1]):%Y-%m-%d}, {len(hours)} hours with a price")
     _print_hours("Hours missing in the consumption file", missing_hours(consumption))
     _print_hours("Consumption hours left out because a price is missing", unpriced)
 
@@ -76,7 +76,8 @@ def _report(consumption: dict[datetime, float | None], spot: dict[datetime, floa
     short = f"; {s.short_days} left out, night too short for the load" if s.short_days else ""
     print(f"\nMoving a {load.kwh_per_day:g} kWh daily load, {s.days} days ({s.skipped_days} skipped, price missing{short}), DKK incl. VAT")
     if not s.days:
-        print("  not calculated: no complete day and night with prices")
+        print("  not calculated: " + ("the nights are too short for the load, or lack a price" if s.short_days
+                                      else "no complete day and night with prices"))
     for label, cost in () if not s.days else ((f"starts at {load.unmanaged_start}:00", s.unmanaged),
                         (f"timer, first hours of {window}", s.timer),
                         (f"cheapest hours of {window}", s.cheapest)):

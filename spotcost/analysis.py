@@ -109,8 +109,6 @@ def shift_load(spot: dict[datetime, float], cfg: Config, contract: Contract, per
         days += 1
         for i, order in enumerate((arrival, night, sorted(night, key=price.__getitem__))):
             totals[i] += _fill(order, load, price)
-    if short and not days and not skipped:
-        raise DataError("The night window is too short for the flexible load")
     return ShiftResult(days, skipped, short, *totals)
 
 

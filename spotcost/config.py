@@ -45,8 +45,8 @@ class FlexibleLoad(Checked):
         super().__post_init__()
         if self.kwh_per_day <= 0 or self.max_kw <= 0:
             raise DataError("kwh_per_day and max_kw must be above zero")
-        if any(h not in range(24) for h in (self.unmanaged_start, *self.night_window)):
-            raise DataError("unmanaged_start and night_window must be hours from 0 to 23")
+        if any(type(h) is not int or h not in range(24) for h in (self.unmanaged_start, *self.night_window)):
+            raise DataError("unmanaged_start and night_window must be whole hours from 0 to 23")
 
 
 @dataclass(frozen=True)
